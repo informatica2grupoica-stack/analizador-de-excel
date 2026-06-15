@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AnalysisResult, QuickFilter, QuickFilterType } from "@/lib/types";
 import { formatCurrency, formatDate, formatNumber, formatPercentage } from "@/lib/format";
 import { colorForResultado } from "@/lib/colors";
+import { RESULTADO_LABELS } from "@/lib/analytics";
 import KpiCard from "./KpiCard";
 import SectionCard from "./SectionCard";
 import DistributionBarChart from "./charts/DistributionBarChart";
 import DistributionPieChart from "./charts/DistributionPieChart";
 import PipelineBoard from "./PipelineBoard";
+import EtiquetaComentariosBoard from "./EtiquetaComentariosBoard";
 import AssigneeTable from "./AssigneeTable";
 import UserActivityTable from "./UserActivityTable";
 import OpportunitiesTable from "./OpportunitiesTable";
@@ -21,17 +23,31 @@ interface DashboardProps {
 export default function Dashboard({ result, onReset }: DashboardProps) {
   const { workbook, kpis } = result;
   const [quickFilter, setQuickFilter] = useState<QuickFilter | null>(null);
+  const detalleRef = useRef<HTMLDivElement | null>(null);
 
   const generadoEl = new Intl.DateTimeFormat("es-CL", {
     dateStyle: "long",
     timeStyle: "short",
   }).format(new Date());
 
-  const toggleFilter = (type: QuickFilterType, value: string) => {
-    setQuickFilter((current) =>
-      current && current.type === type && current.value === value ? null : { type, value, label: type }
-    );
+  const scrollToDetalle = () => {
+    detalleRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const applyFilter = (filter: QuickFilter | null) => {
+    setQuickFilter((current) => {
+      if (filter === null) return null;
+      if (current && current.type === filter.type && current.value === filter.value) return null;
+      return filter;
+    });
+    scrollToDetalle();
+  };
+
+  const toggleFilter = (type: QuickFilterType, value: string) => {
+    applyFilter({ type, value, label: type });
+  };
+
+  const showAll = () => applyFilter(null);
 
   const activeLabel = (type: QuickFilterType) => (quickFilter?.type === type ? quickFilter.value : null);
 
@@ -77,14 +93,53 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
         </div>
       )}
 
+      <p className="no-print mb-3 text-xs text-slate-400">
+        Haz clic en cualquier indicador, gráfico o etiqueta para ver el detalle de las oportunidades correspondientes
+        más abajo.
+      </p>
+
       {/* KPIs principales, basados en Resultado de seguimiento */}
       <div className="mb-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <KpiCard label="Oportunidades" value={formatNumber(kpis.totalOportunidades)} />
-        <KpiCard label="Ganadas / Adjudicadas" value={formatPercentage(kpis.tasaGanada)} tone="positive" />
-        <KpiCard label="Perdidas" value={formatPercentage(kpis.tasaPerdida)} tone="negative" />
-        <KpiCard label="Descartadas" value={formatPercentage(kpis.tasaDescartada)} />
-        <KpiCard label="Postuladas (en espera)" value={formatPercentage(kpis.tasaPostulada)} tone="warning" />
-        <KpiCard label="En proceso" value={formatPercentage(kpis.tasaEnProceso)} />
+        <KpiCard
+          label="Oportunidades"
+          value={formatNumber(kpis.totalOportunidades)}
+          hint="Ver todas"
+          active={quickFilter === null}
+          onClick={showAll}
+        />
+        <KpiCard
+          label="Ganadas / Adjudicadas"
+          value={formatPercentage(kpis.tasaGanada)}
+          tone="positive"
+          active={activeLabel("resultado") === RESULTADO_LABELS.ganada}
+          onClick={() => toggleFilter("resultado", RESULTADO_LABELS.ganada)}
+        />
+        <KpiCard
+          label="Perdidas"
+          value={formatPercentage(kpis.tasaPerdida)}
+          tone="negative"
+          active={activeLabel("resultado") === RESULTADO_LABELS.perdida}
+          onClick={() => toggleFilter("resultado", RESULTADO_LABELS.perdida)}
+        />
+        <KpiCard
+          label="Descartadas"
+          value={formatPercentage(kpis.tasaDescartada)}
+          active={activeLabel("resultado") === RESULTADO_LABELS.descartada}
+          onClick={() => toggleFilter("resultado", RESULTADO_LABELS.descartada)}
+        />
+        <KpiCard
+          label="Postuladas (en espera)"
+          value={formatPercentage(kpis.tasaPostulada)}
+          tone="warning"
+          active={activeLabel("resultado") === RESULTADO_LABELS.postulada}
+          onClick={() => toggleFilter("resultado", RESULTADO_LABELS.postulada)}
+        />
+        <KpiCard
+          label="En proceso"
+          value={formatPercentage(kpis.tasaEnProceso)}
+          active={activeLabel("resultado") === RESULTADO_LABELS.en_proceso}
+          onClick={() => toggleFilter("resultado", RESULTADO_LABELS.en_proceso)}
+        />
         <KpiCard
           label="% éxito (resueltas)"
           value={formatPercentage(kpis.tasaExitoResueltas)}
@@ -98,6 +153,8 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
           value={formatNumber(kpis.oportunidadesSinSeguimiento)}
           tone={kpis.oportunidadesSinSeguimiento > 0 ? "warning" : "default"}
           hint="Oportunidades sin comentarios registrados"
+          active={quickFilter?.type === "sinSeguimiento"}
+          onClick={() => toggleFilter("sinSeguimiento", "Sin comentarios de seguimiento")}
         />
       </div>
 
@@ -112,7 +169,7 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
       <div className="mb-6">
         <SectionCard
           title="Resultado de seguimiento"
-          subtitle="Clasificación del estado real de cada oportunidad según la columna 'Etiqueta' y 'Estado de seguimiento'. Haz clic en una porción para filtrar el detalle."
+          subtitle="Clasificación del estado real de cada oportunidad según la columna 'Etiqueta' y 'Estado de seguimiento'. Haz clic en una porción para ver el detalle."
         >
           <DistributionPieChart
             data={result.resultadoSeguimiento}
@@ -129,7 +186,7 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard
           title="Etapa actual detallada"
-          subtitle="Columna 'Etiqueta' del archivo original. Haz clic en una barra para filtrar el detalle."
+          subtitle="Columna 'Etiqueta' del archivo original. Haz clic en una barra para ver el detalle."
         >
           <DistributionBarChart
             data={result.etiquetaActual}
@@ -140,29 +197,13 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
         </SectionCard>
         <SectionCard
           title="Estado de seguimiento"
-          subtitle="Valores registrados en la columna 'Estado de seguimiento'. Haz clic en una barra para filtrar el detalle."
+          subtitle="Valores registrados en la columna 'Estado de seguimiento'. Haz clic en una barra para ver el detalle."
         >
           <DistributionBarChart
             data={result.estadoSeguimiento}
             maxItems={10}
             activeLabel={activeLabel("estadoSeguimiento")}
             onItemClick={(label) => toggleFilter("estadoSeguimiento", label)}
-          />
-        </SectionCard>
-      </div>
-
-      {/* Estado Oportunidad: contextual, no determina el rendimiento */}
-      <div className="mb-6">
-        <SectionCard
-          title="Estado de la oportunidad (informativo)"
-          subtitle="Estado global/externo de la licitación. No indica si la empresa fue adjudicada ni se usa para medir el rendimiento — para eso revisa 'Resultado de seguimiento'."
-        >
-          <DistributionPieChart
-            data={result.estadoOportunidad}
-            maxItems={6}
-            height={220}
-            activeLabel={activeLabel("estadoOportunidad")}
-            onItemClick={(label) => toggleFilter("estadoOportunidad", label)}
           />
         </SectionCard>
       </div>
@@ -177,9 +218,23 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
         </SectionCard>
       </div>
 
+      {/* Etiquetas y comentarios del historial completo */}
+      <div className="mb-6">
+        <SectionCard
+          title="Etiquetas y comentarios"
+          subtitle="Todas las etiquetas detectadas en el historial de comentarios, con el motivo, usuario y fecha de cada registro. Haz clic en 'Filtrar' para ver las oportunidades correspondientes."
+        >
+          <EtiquetaComentariosBoard
+            stages={result.etiquetasComentarios}
+            activeLabel={activeLabel("etiquetaComentario")}
+            onItemClick={(etiqueta) => toggleFilter("etiquetaComentario", etiqueta)}
+          />
+        </SectionCard>
+      </div>
+
       {/* Líneas de negocio y organismos */}
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SectionCard title="Líneas de negocio" subtitle="Oportunidades por línea (una oportunidad puede tener varias). Haz clic para filtrar.">
+        <SectionCard title="Líneas de negocio" subtitle="Oportunidades por línea (una oportunidad puede tener varias). Haz clic para ver el detalle.">
           <DistributionBarChart
             data={result.lineasNegocio}
             maxItems={10}
@@ -187,7 +242,7 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
             onItemClick={(label) => toggleFilter("lineaNegocio", label)}
           />
         </SectionCard>
-        <SectionCard title="Principales organismos / clientes" subtitle="Top organismos por cantidad de oportunidades. Haz clic para filtrar.">
+        <SectionCard title="Principales organismos / clientes" subtitle="Top organismos por cantidad de oportunidades. Haz clic para ver el detalle.">
           <DistributionBarChart
             data={result.organismos}
             maxItems={10}
@@ -218,7 +273,7 @@ export default function Dashboard({ result, onReset }: DashboardProps) {
       </div>
 
       {/* Detalle de oportunidades */}
-      <div className="mb-6 print-page-break">
+      <div ref={detalleRef} className="mb-6 print-page-break">
         <SectionCard
           title="Detalle de oportunidades"
           subtitle="Haz clic en una fila para ver el historial completo de seguimiento (etiqueta, motivo y usuario por comentario)"

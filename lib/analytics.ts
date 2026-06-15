@@ -1,7 +1,9 @@
 import {
   AnalysisResult,
   AssigneePerformance,
+  ComentarioRef,
   DistributionItem,
+  EtiquetaStage,
   KpiSummary,
   Opportunity,
   ParsedWorkbook,
@@ -116,6 +118,48 @@ function buildPipeline(opportunities: Opportunity[]): PipelineStage[] {
       if (na !== nb) return na - nb;
       return la.localeCompare(lb);
     });
+}
+
+/**
+ * Agrupa TODOS los comentarios del historial (de todas las oportunidades)
+ * por la etiqueta detectada en cada uno, incluyendo su motivo, usuario y
+ * fecha. Permite ver qué se dijo cada vez que una oportunidad pasó por una
+ * etapa/etiqueta determinada, no solo la última.
+ */
+function buildEtiquetasComentarios(opportunities: Opportunity[]): EtiquetaStage[] {
+  const buckets = new Map<string, ComentarioRef[]>();
+  let total = 0;
+
+  for (const opp of opportunities) {
+    for (const c of opp.comentarios) {
+      const etiqueta = c.etiqueta?.trim();
+      if (!etiqueta) continue;
+
+      const list = buckets.get(etiqueta) ?? [];
+      list.push({
+        oportunidadId: opp.id,
+        oportunidadNombre: opp.nombre,
+        fecha: c.fecha,
+        usuarioRegistro: c.usuarioRegistro,
+        codigoUsuario: c.codigoUsuario,
+        motivo: c.motivo,
+      });
+      buckets.set(etiqueta, list);
+      total += 1;
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .map(([etiqueta, comentarios]) => ({
+      etiqueta,
+      count: comentarios.length,
+      percentage: total ? (comentarios.length / total) * 100 : 0,
+      comentarios: [...comentarios].sort((a, b) => {
+        if (!a.fecha || !b.fecha) return 0;
+        return b.fecha.getTime() - a.fecha.getTime();
+      }),
+    }))
+    .sort((a, b) => b.count - a.count);
 }
 
 function buildAssigneePerformance(opportunities: Opportunity[]): AssigneePerformance[] {
@@ -297,12 +341,12 @@ export function analyzeWorkbook(workbook: ParsedWorkbook): AnalysisResult {
     workbook,
     kpis: buildKpis(opportunities),
     resultadoSeguimiento: buildDistribution(opportunities, (o) => resultadoLabel(o)),
-    estadoOportunidad: buildDistribution(opportunities, (o) => o.estadoOportunidad),
     estadoSeguimiento: buildDistribution(opportunities, (o) => o.estadoSeguimiento),
     etiquetaActual: buildDistribution(opportunities, (o) => o.etiqueta),
     lineasNegocio: buildDistribution(opportunities, (o) => o.lineasNegocio, "Sin clasificar"),
     organismos: buildDistribution(opportunities, (o) => o.organismo),
     pipeline: buildPipeline(opportunities),
+    etiquetasComentarios: buildEtiquetasComentarios(opportunities),
     rendimientoAsignados: buildAssigneePerformance(opportunities),
     actividadUsuarios: buildUserActivity(opportunities),
   };

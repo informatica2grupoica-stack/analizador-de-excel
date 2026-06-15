@@ -113,6 +113,30 @@ export interface PipelineStage {
   oportunidades: { id: string; nombre: string }[];
 }
 
+/** Referencia a un comentario individual, con el contexto de su oportunidad. */
+export interface ComentarioRef {
+  oportunidadId: string;
+  oportunidadNombre: string;
+  fecha: Date | null;
+  usuarioRegistro: string | null;
+  codigoUsuario: string | null;
+  motivo: string;
+}
+
+/**
+ * Agrupación de todos los comentarios del historial (de todas las
+ * oportunidades) que comparten la misma etiqueta detectada, con su motivo,
+ * usuario y fecha. A diferencia de `PipelineStage` (que solo considera la
+ * última etiqueta de cada oportunidad), aquí se incluye cada registro del
+ * historial completo.
+ */
+export interface EtiquetaStage {
+  etiqueta: string;
+  count: number;
+  percentage: number;
+  comentarios: ComentarioRef[];
+}
+
 export interface KpiSummary {
   totalOportunidades: number;
   montoTotal: number;
@@ -138,10 +162,12 @@ export type QuickFilterType =
   | "resultado"
   | "estadoSeguimiento"
   | "etiqueta"
-  | "estadoOportunidad"
+  | "etiquetaComentario"
   | "asignado"
   | "organismo"
-  | "lineaNegocio";
+  | "lineaNegocio"
+  | "sinSeguimiento"
+  | "todas";
 
 export interface QuickFilter {
   type: QuickFilterType;
@@ -153,12 +179,12 @@ export interface AnalysisResult {
   workbook: ParsedWorkbook;
   kpis: KpiSummary;
   resultadoSeguimiento: DistributionItem[];
-  estadoOportunidad: DistributionItem[];
   estadoSeguimiento: DistributionItem[];
   etiquetaActual: DistributionItem[];
   lineasNegocio: DistributionItem[];
   organismos: DistributionItem[];
   pipeline: PipelineStage[];
+  etiquetasComentarios: EtiquetaStage[];
   rendimientoAsignados: AssigneePerformance[];
   actividadUsuarios: UserActivity[];
 }
